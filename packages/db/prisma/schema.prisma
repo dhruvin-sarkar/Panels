@@ -1,0 +1,253 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  MODERATOR
+  ADMIN
+}
+
+enum ReadingStatus {
+  READING
+  COMPLETED
+  ON_HOLD
+  DROPPED
+  PLAN_TO_READ
+}
+
+enum SeriesStatus {
+  ONGOING
+  COMPLETED
+  HIATUS
+  CANCELLED
+}
+
+enum SeriesType {
+  MANHWA
+  MANHUA
+  MANGA
+  OEL
+}
+
+enum ReactionType {
+  HYPE
+  SAD
+  FUNNY
+  SHOCKED
+}
+
+enum ReportStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  REJECTED
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  TRIALING
+  PAST_DUE
+  CANCELED
+  INCOMPLETE
+}
+
+model User {
+  id             String         @id @default(cuid())
+  email          String         @unique
+  username       String         @unique
+  passwordHash   String
+  avatarUrl      String?
+  bannerUrl      String?
+  bio            String?
+  role           Role           @default(USER)
+  isSubscriber   Boolean        @default(false)
+  discordId      String?        @unique
+  googleId       String?        @unique
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  comments       Comment[]
+  libraryEntries LibraryEntry[]
+  lists          List[]
+  readProgress   ReadProgress[]
+  reactions      Reaction[]
+  refreshTokens  RefreshToken[]
+  reports        Report[]       @relation("ReportedBy")
+  subscription   Subscription?
+}
+
+model Series {
+  id             String          @id @default(cuid())
+  slug           String          @unique
+  titleEn        String
+  titleOriginal  String?
+  altTitles      String[]
+  synopsis       String?
+  coverUrl       String?
+  bannerUrl      String?
+  status         SeriesStatus
+  type           SeriesType
+  releaseYear    Int?
+  authors        String[]
+  artists        String[]
+  tags           String[]
+  chapterCount   Int             @default(0)
+  viewCount      Int             @default(0)
+  ratingSum      Int             @default(0)
+  ratingCount    Int             @default(0)
+  lastUpdatedAt  DateTime        @default(now())
+  createdAt      DateTime        @default(now())
+  chapters       Chapter[]
+  libraryEntries LibraryEntry[]
+  listEntries    ListEntry[]
+  readProgress   ReadProgress[]
+  seriesGenres   SeriesGenres[]
+}
+
+model Genre {
+  id           String         @id @default(cuid())
+  name         String         @unique
+  seriesGenres SeriesGenres[]
+}
+
+model SeriesGenres {
+  seriesId String
+  genreId  String
+  genre    Genre  @relation(fields: [genreId], references: [id], onDelete: Cascade)
+  series   Series @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+
+  @@id([seriesId, genreId])
+}
+
+model Chapter {
+  id          String    @id @default(cuid())
+  seriesId    String
+  number      Float
+  title       String?
+  pageCount   Int
+  pageUrls    Json
+  publishedAt DateTime
+  createdAt   DateTime  @default(now())
+  comments    Comment[]
+  series      Series    @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  readProgress ReadProgress[]
+
+  @@unique([seriesId, number])
+}
+
+model LibraryEntry {
+  id        String        @id @default(cuid())
+  userId    String
+  seriesId  String
+  status    ReadingStatus
+  score     Int?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  series    Series        @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, seriesId])
+}
+
+model ReadProgress {
+  id        String   @id @default(cuid())
+  userId    String
+  seriesSlug String
+  chapterId String
+  page      Int
+  scrollY   Float?
+  readAt    DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  chapter   Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  series    Series   @relation(fields: [seriesSlug], references: [slug], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, chapterId])
+}
+
+model List {
+  id          String      @id @default(cuid())
+  userId      String
+  name        String
+  description String?
+  coverUrl    String?
+  isPublic    Boolean     @default(false)
+  createdAt   DateTime    @default(now())
+  entries     ListEntry[]
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ListEntry {
+  id       String   @id @default(cuid())
+  listId   String
+  seriesId String
+  addedAt  DateTime @default(now())
+  list     List     @relation(fields: [listId], references: [id], onDelete: Cascade)
+  series   Series   @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+
+  @@unique([listId, seriesId])
+}
+
+model Comment {
+  id        String     @id @default(cuid())
+  userId    String
+  chapterId String
+  content   String
+  isHidden  Boolean    @default(false)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  chapter   Chapter    @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reactions Reaction[]
+  reports   Report[]
+}
+
+model Reaction {
+  id        String       @id @default(cuid())
+  userId    String
+  commentId String
+  type      ReactionType
+  createdAt DateTime     @default(now())
+  comment   Comment      @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, commentId, type])
+}
+
+model Report {
+  id         String       @id @default(cuid())
+  reporterId String
+  commentId  String
+  reason     String
+  status     ReportStatus @default(OPEN)
+  createdAt  DateTime     @default(now())
+  comment    Comment      @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  reporter   User         @relation("ReportedBy", fields: [reporterId], references: [id], onDelete: Cascade)
+}
+
+model Subscription {
+  id                  String             @id @default(cuid())
+  userId              String             @unique
+  stripeCustomerId    String             @unique
+  stripePriceId       String
+  status              SubscriptionStatus
+  currentPeriodEnd    DateTime
+  cancelAtPeriodEnd   Boolean            @default(false)
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  user                User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
