@@ -1,0 +1,10 @@
+{
+  "name": "@panels/config",
+  "private": true,
+  "version": "0.1.0",
+  "files": [
+    "tsconfig.base.json",
+    ".eslintrc.base.js",
+    "prettier.config.js"
+  ]
+}
